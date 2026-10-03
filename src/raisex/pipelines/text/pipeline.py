@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import uuid
@@ -39,10 +40,21 @@ _CHROMA_CACHE_DIR = os.environ.get(
 _CHROMA_MEM_CACHE: Dict[tuple, Dict[str, Any]] = {}
 
 
+def _corpus_cache_tag(data_json_path: str) -> str:
+    """Distinguish corpora whose parent directory names collide, such as n50 and n100."""
+    abs_path = os.path.abspath(data_json_path)
+    parts = abs_path.split(os.sep)
+    if "benchmarks" in parts:
+        tail = parts[parts.index("benchmarks") + 1 : -1]
+        if tail:
+            return "__".join(tail)
+    return hashlib.sha256(abs_path.encode("utf-8")).hexdigest()[:16]
+
+
 def _compute_persist_dir(
     data_json_path: str, model_url: str, chunk_size: Any, chunk_overlap: int,
 ) -> str:
-    dataset = os.path.basename(os.path.dirname(os.path.abspath(data_json_path)))
+    dataset = _corpus_cache_tag(data_json_path)
     model_short = os.path.basename(model_url.rstrip("/"))
     cs = chunk_size if chunk_size is not None else "none"
     dir_name = f"{dataset}__{model_short}__cs{cs}_co{chunk_overlap}"
